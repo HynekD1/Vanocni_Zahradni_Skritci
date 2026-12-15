@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 Vánoční Trpaslík-o-Mánie 🚨</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- POZADÍ: TRPASLÍCI TĚŽÍCÍ CUKROVÍ -->
+<div id="candy-harvest-bg" class="candy-harvest-bg" aria-hidden="true"></div>
+
+<!-- BLIKAJÍCÍ SVĚTÝLKA -->
+<div class="lights">
+    <div class="bulb"></div><div class="bulb"></div><div class="bulb"></div>
+    <div class="bulb"></div><div class="bulb"></div><div class="bulb"></div>
+    <div class="bulb"></div><div class="bulb"></div><div class="bulb"></div>
+    <div class="bulb"></div><div class="bulb"></div><div class="bulb"></div>
+    <div class="bulb"></div><div class="bulb"></div><div class="bulb"></div>
+</div>
+
+<!-- PLOVOUCÍ DOPAMIN TEXTY -->
+<div id="dopamine-layer"></div>
+
+<header>
+    <div class="mega-badge">🔥 99.9% HRÁČŮ PŘESTANE TĚSNĚ PŘED JACKPOTEM! 🔥</div>
+    <h1>🎅 VÁNOČNÍ TRPASLÍK-O-MÁNIE 🎄</h1>
+    <div class="stats-bar">
+        ⭐ <span id="stars">250</span> |
+        ⚡ <span id="sps">0</span>/s |
+        🍀 ŠTĚSTÍ: <span id="luck">1.0</span> |
+        📖 KOLEKCE: <span id="unlocked-count">0</span> / <span id="total-unique">12</span>
+    </div>
+</header>
+
+<!-- STŘEDOVÁ BEDNA A RULETY -->
+<main class="center-stage">
+    <div class="case-machine">
+        <div class="machine-header">🎁 VÁNOČNÍ GIGA-BEDNA TRPASLÍKŮ 🎁</div>
+
+        <!-- PŘED KLIKNUTÍM: VELKÁ BEDNA -->
+        <div id="crate-stage" class="crate-stage">
+            <div id="big-crate" class="big-crate" onclick="startRoulette(false)">🎁</div>
+            <div class="crate-hint">Klikni na bednu nebo na tlačítko a roztoč to!</div>
+        </div>
+
+        <!-- PO KLIKNUTÍ: HLAVNÍ POSOUVACÍ PÁS -->
+        <div id="roulette-wrapper" class="roulette-wrapper hidden">
+            <div class="roulette-pointer">▼</div>
+            <div class="roulette-line"></div>
+            <div id="roulette-track" class="roulette-track"></div>
+        </div>
+
+        <!-- DRUHÁ RULETA: VÝBĚR KONKRÉTNÍHO MYTIKA -->
+        <div id="mythic-roulette-box" class="mythic-roulette-box hidden">
+            <div class="mythic-sub-header">★ PADL MYTICKÝ ÚLOVEK! TOČÍ SE VÝBĚR MYTIKA ★</div>
+            <div id="mythic-roulette-wrapper" class="roulette-wrapper mythic-wrapper-border">
+                <div class="roulette-pointer">▼</div>
+                <div class="roulette-line"></div>
+                <div id="mythic-roulette-track" class="roulette-track"></div>
+            </div>
+        </div>
+
+        <div id="drop-banner">⚡ PŘIPRAVEN NA DOPAMIN? ROZTOČ BEDNU! ⚡</div>
+
+        <div class="controls">
+            <button id="btn-open" class="btn btn-spin" onclick="startRoulette(false)">
+                🔑 OTEVŘÍT BEDNU (<span id="crate-cost">100</span> ⭐)
+            </button>
+            <button class="btn btn-clicker" onclick="clickLuckCombo(event)">
+                🍀 COMBO ŠTĚSTÍ (+0.1 🍀)
+            </button>
+        </div>
+
+        <div class="odds-bar">
+            Šance: <span id="secret-common-trigger" class="secret-common-swatch" onclick="startRoulette(true)" title="???">⬜</span> Běžný | 🟦 Vzácný | 🟪 Epický | 🟨 LEGENDÁRNÍ | 🟥 MYTICKÝ (roste se štěstím!)
+        </div>
+    </div>
+
+    <!-- SBÍRKA / KOLEKCE TRPASLÍKŮ -->
+    <section class="collection-zone">
+        <h2 class="collection-title">📖 TVOJE SBÍRKA VÁNOČNÍCH TRPASLÍKŮ 📖</h2>
+        <div id="collection-grid" class="collection-grid"></div>
+    </section>
+</main>
+
+<script>
+    let stars = 250;
+    let sps = 0;
+    let luck = 1.0; // začíná na 1.0, roste po desetinách (+0.1)
+    let crateCost = 100;
+    let openedCratesCount = 0;
+    let isSpinning = false;
+    let combo = 0;
+    let comboTimer;
+    let hideRouletteTimeout;
+
+    // 12 UNIKÁTNÍCH TRPASLÍKŮ DO KOLEKCE
+    const gnomesPool = [
+        { id: 1, name: "Trpaslík Rolnička", emoji: "🎅", power: 3, rarity: "common", weight: 25, count: 0 },
+        { id: 2, name: "Sněhulák Pepa", emoji: "⛄", power: 4, rarity: "common", weight: 23, count: 0 },
+        { id: 3, name: "Sob Turbo", emoji: "🦌", power: 5, rarity: "common", weight: 20, count: 0 },
+        { id: 4, name: "Elf Cukrovka", emoji: "🧝", power: 12, rarity: "rare", weight: 12, count: 0 },
+        { id: 5, name: "Tučňák DJ", emoji: "🐧", power: 15, rarity: "rare", weight: 10, count: 0 },
+        { id: 6, name: "Lední Ninja", emoji: "🐻❄️", power: 35, rarity: "epic", weight: 5, count: 0 },
+        { id: 7, name: "Zlatý Louskáček", emoji: "💂", power: 45, rarity: "epic", weight: 3, count: 0 },
+        { id: 8, name: "Kyber-Santa v9", emoji: "🤖", power: 120, rarity: "legendary", weight: 1.1, count: 0 },
+        { id: 9, name: "Kosmický Sob", emoji: "🦄", power: 180, rarity: "legendary", weight: 0.7, count: 0 },
+        { id: 10, name: "OMEGA ADHD DRÁČEK", emoji: "🐉", power: 600, rarity: "mythic", weight: 0.12, count: 0 },
+        { id: 11, name: "BŮH VÁNOC 9000", emoji: "👑", power: 1500, rarity: "mythic", weight: 0.06, count: 0 },
+        { id: 12, name: "ZLATÝ KARAMBIT TRPASLÍK", emoji: "🗡️", power: 5000, rarity: "mythic", weight: 0.02, count: 0 }
+    ];
+
+    const dopamineWords = [
+        "SHEEEESH! 🔥", "W + RATIO! 👑", "DOPAMIN OVERLOAD! ⚡", "POGGERS! 🤯",
+        "JEŠTĚ JEDNU! 🎰", "MEGA HYPE! 🚀", "TO PADNE! 💎", "SIGMA GRINDSET! 💪",
+        "GIGA CHAD! 🗿", "NEVZDÁVEJ TO! 🍀", "STOOOOONKS! 📈", "BRRRRRRR! 💸"
+    ];
+
+    const candyTargets = ["🍪", "🍬", "🍭", "🧁", "🍩"];
+    const workerEmojis = ["🧙♂️", "🧝", "🎅", "🧸"];
+
+    function initCandyWorkersBackground() {
+        const bg = document.getElementById("candy-harvest-bg");
+        bg.innerHTML = "";
+        const totalWorkers = 12;
+
+        for (let i = 0; i < totalWorkers; i++) {
+            const station = document.createElement("div");
+            station.className = "candy-worker-station";
+            station.style.left = (4 + ((i * 8.2) % 92)) + "%";
+            station.style.top = (14 + ((i * 19) % 72)) + "%";
+            station.style.animationDelay = (i * 0.22) + "s";
+
+            const worker = document.createElement("span");
+            worker.className = "candy-worker";
+            worker.innerText = workerEmojis[i % workerEmojis.length];
+            worker.style.animationDelay = (i * 0.15) + "s";
+
+            const candy = document.createElement("span");
+            candy.className = "candy-pile";
+            candy.innerText = candyTargets[i % candyTargets.length];
+            candy.style.animationDelay = (i * 0.3) + "s";
+
+            station.appendChild(worker);
+            station.appendChild(candy);
+            bg.appendChild(station);
+        }
+    }
+
+    function renderCollection() {
+        const grid = document.getElementById("collection-grid");
+        grid.innerHTML = "";
+        let unlocked = 0;
+
+        gnomesPool.forEach(gnome => {
+            if (gnome.count > 0) unlocked++;
+            const slot = document.createElement("div");
+            const mythicGoldClass = gnome.rarity === "mythic" ? "mythic-gold-frame" : "";
+            slot.className = `collection-slot rarity-${gnome.rarity} ${mythicGoldClass} ${gnome.count > 0 ? 'unlocked' : 'locked'}`;
+
+            slot.innerHTML = `
+                    <div class="slot-badge">${gnome.count > 0 ? 'x' + gnome.count : '???'}</div>
+                    <div class="slot-emoji">${gnome.count > 0 ? gnome.emoji : '❓'}</div>
+                    <div class="slot-name">${gnome.count > 0 ? gnome.name : 'ZAMČENO'}</div>
+                    <div class="slot-power">${gnome.count > 0 ? '+' + gnome.power + ' ⭐/s' : gnome.rarity.toUpperCase()}</div>
+                `;
+            grid.appendChild(slot);
+        });
+
+        document.getElementById("unlocked-count").innerText = unlocked;
+        document.getElementById("total-unique").innerText = gnomesPool.length;
+    }
+
+    function updateUI() {
+        document.getElementById("stars").innerText = Math.floor(stars);
+        document.getElementById("sps").innerText = sps;
+        document.getElementById("luck").innerText = luck.toFixed(1);
+        document.getElementById("crate-cost").innerText = crateCost;
+    }
+
+    function getEffectiveWeight(gnome, forVisualStrip = false) {
+        const luckBonusFactor = Math.max(0, luck - 1);
+        let weight = gnome.weight;
+
+        if (gnome.rarity === "common") {
+            weight = Math.max(2, gnome.weight - luckBonusFactor * 1.4);
+        } else if (gnome.rarity === "rare") {
+            weight = gnome.weight + luckBonusFactor * 0.5;
+        } else if (gnome.rarity === "epic") {
+            weight = gnome.weight + luckBonusFactor * 0.45;
+        } else if (gnome.rarity === "legendary") {
+            weight = gnome.weight * (1 + luckBonusFactor * 0.45);
+        } else if (gnome.rarity === "mythic") {
+            weight = gnome.weight * (1 + luckBonusFactor * 0.65);
+            if (forVisualStrip) {
+                weight *= 28;
+            }
+        }
+        return weight;
+    }
+
+    function getWeightedGnome(forVisualStrip = false) {
+        const totalWeight = gnomesPool.reduce((sum, g) => sum + getEffectiveWeight(g, forVisualStrip), 0);
+        let random = Math.random() * totalWeight;
+        for (let gnome of gnomesPool) {
+            const w = getEffectiveWeight(gnome, forVisualStrip);
+            if (random < w) return gnome;
+            random -= w;
+        }
+        return gnomesPool[0];
+    }
+
+    function pickRandomMythic() {
+        const mythics = gnomesPool.filter(g => g.rarity === "mythic");
+        const totalWeight = mythics.reduce((sum, g) => sum + getEffectiveWeight(g, false), 0);
+        let random = Math.random() * totalWeight;
+        for (let m of mythics) {
+            const w = getEffectiveWeight(m, false);
+            if (random < w) return m;
+            random -= w;
+        }
+        return mythics[0];
+    }
+
+    // TLAČÍTKO COMBA: NEDÁVÁ HVĚZDY, ZVYŠUJE ŠTĚSTÍ O DESETINY (+0.1)
+    function clickLuckCombo(e) {
+        combo++;
+        clearTimeout(comboTimer);
+        comboTimer = setTimeout(() => combo = 0, 1200);
+
+        luck = Math.round((luck + 0.1) * 10) / 10;
+        updateUI();
+
+        const x = e && e.clientX ? e.clientX : window.innerWidth / 2;
+        const y = e && e.clientY ? e.clientY : window.innerHeight / 2;
+        spawnFloatingText(x, y, `+0.1 🍀 ŠTĚSTÍ (${combo}x COMBO!)`);
+    }
+
+    function awardGnome(winner) {
+        document.body.classList.remove("gold-roulette-bg");
+        isSpinning = false;
+        document.getElementById("btn-open").disabled = false;
+
+        const isNew = winner.count === 0;
+        winner.count++;
+        sps += winner.power;
+
+        renderCollection();
+        updateUI();
+
+        document.body.classList.add("shake-screen");
+        setTimeout(() => document.body.classList.remove("shake-screen"), 550);
+
+        const prefix = isNew ? "🆕 NOVÝ DO KOLEKCE!! " : "🎉 PADL TI: ";
+        document.getElementById("drop-banner").innerText =
+            `${prefix}${winner.emoji} ${winner.name} (+${winner.power} ⭐/s)!`;
+
+        const burstCount = winner.rarity === "mythic" ? 18 : 8;
+        for (let i = 0; i < burstCount; i++) {
+            setTimeout(() => {
+                spawnFloatingText(
+                    Math.random() * window.innerWidth,
+                    Math.random() * window.innerHeight,
+                    winner.rarity === "mythic"
+                        ? "★ MYTICKÝ JACKPOT! ★"
+                        : dopamineWords[Math.floor(Math.random() * dopamineWords.length)]
+                );
+            }, i * 85);
+        }
+
+        hideRouletteTimeout = setTimeout(() => {
+            if (!isSpinning) {
+                document.getElementById("roulette-wrapper").classList.add("hidden");
+                document.getElementById("mythic-roulette-box").classList.add("hidden");
+                document.getElementById("crate-stage").classList.remove("hidden");
+            }
+        }, 2800);
+    }
+
+    function startMythicSubRoulette() {
+        const mythics = gnomesPool.filter(g => g.rarity === "mythic");
+        const winnerMythic = pickRandomMythic();
+
+        document.body.classList.add("gold-roulette-bg");
+        document.getElementById("roulette-wrapper").classList.add("hidden");
+        const mythicBox = document.getElementById("mythic-roulette-box");
+        const mythicWrapper = document.getElementById("mythic-roulette-wrapper");
+        const mythicTrack = document.getElementById("mythic-roulette-track");
+
+        mythicBox.classList.remove("hidden");
+        document.getElementById("drop-banner").innerText = "★ ZLATÁ RULETA SE TOČÍ... KTERÝ MYTIK PADNE?! ★";
+
+        mythicTrack.style.transition = "none";
+        mythicTrack.style.transform = "translateX(0px)";
+        mythicTrack.innerHTML = "";
+
+        const totalItems = 40;
+        const winningIndex = 33;
+
+        for (let i = 0; i < totalItems; i++) {
+            const itemData = (i === winningIndex)
+                ? winnerMythic
+                : mythics[Math.floor(Math.random() * mythics.length)];
+
+            const card = document.createElement("div");
+            card.className = "roulette-item rarity-mythic mythic-gold-frame";
+            card.innerHTML = `
+                    <span class="r-emoji">${itemData.emoji}</span>
+                    <span class="r-name">${itemData.name}</span>
+                `;
+            mythicTrack.appendChild(card);
+        }
+
+        const cardWidth = 140;
+        const wrapperWidth = mythicWrapper.offsetWidth;
+        const randomOffset = (Math.random() - 0.5) * 80;
+        const targetX = (winningIndex * cardWidth) - (wrapperWidth / 2) + (cardWidth / 2) + randomOffset;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                mythicTrack.style.transition = "transform 4.4s cubic-bezier(0.07, 0.86, 0.14, 1)";
+                mythicTrack.style.transform = `translateX(-${targetX}px)`;
+            });
+        });
+
+        setTimeout(() => {
+            awardGnome(winnerMythic);
+        }, 4500);
+    }
+
+    function startRoulette(forceMythic = false) {
+        if (isSpinning) return;
+
+        if (!forceMythic && stars < crateCost) {
+            document.getElementById("drop-banner").innerText = `❌ NEMÁŠ ${crateCost} ⭐! POČKEJ NA CUKROVÍ! ❌`;
+            document.body.classList.add("shake-screen");
+            setTimeout(() => document.body.classList.remove("shake-screen"), 300);
+            return;
+        }
+
+        clearTimeout(hideRouletteTimeout);
+        if (!forceMythic) {
+            stars -= crateCost;
+            openedCratesCount++;
+            crateCost = Math.round(100 * Math.pow(1.22, openedCratesCount));
+        }
+        updateUI();
+        isSpinning = true;
+        document.getElementById("btn-open").disabled = true;
+        document.getElementById("mythic-roulette-box").classList.add("hidden");
+        document.body.classList.remove("gold-roulette-bg");
+
+        document.getElementById("drop-banner").innerText = forceMythic
+            ? "★ 100% MYTICKÁ BEDNA AKTIVOVÁNA! ★"
+            : "🎰 TOČÍÍÍÍME... DRŽ SI KLOBOUK! 🎰";
+
+        document.getElementById("crate-stage").classList.add("hidden");
+        const wrapper = document.getElementById("roulette-wrapper");
+        wrapper.classList.remove("hidden");
+
+        const track = document.getElementById("roulette-track");
+        track.style.transition = "none";
+        track.style.transform = "translateX(0px)";
+        track.innerHTML = "";
+
+        const totalItems = 45;
+        const winningIndex = 38;
+        const winner = forceMythic ? pickRandomMythic() : getWeightedGnome(false);
+
+        for (let i = 0; i < totalItems; i++) {
+            const itemData = (i === winningIndex) ? winner : getWeightedGnome(true);
+            const isMythicSlot = itemData.rarity === "mythic";
+            const card = document.createElement("div");
+            card.className = `roulette-item rarity-${itemData.rarity} ${isMythicSlot ? 'mythic-mystery-card' : ''}`;
+            card.innerHTML = isMythicSlot
+                ? `<span class="r-emoji">❓</span><span class="r-name">MYTICKÝ ÚLOVEK</span>`
+                : `<span class="r-emoji">${itemData.emoji}</span><span class="r-name">${itemData.name}</span>`;
+            track.appendChild(card);
+        }
+
+        const cardWidth = 140;
+        const wrapperWidth = wrapper.offsetWidth;
+        const randomOffset = (Math.random() - 0.5) * 90;
+        const targetX = (winningIndex * cardWidth) - (wrapperWidth / 2) + (cardWidth / 2) + randomOffset;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                track.style.transition = "transform 4.2s cubic-bezier(0.08, 0.85, 0.15, 1)";
+                track.style.transform = `translateX(-${targetX}px)`;
+            });
+        });
+
+        setTimeout(() => {
+            if (winner.rarity === "mythic") {
+                startMythicSubRoulette();
+            } else {
+                awardGnome(winner);
+            }
+        }, 4300);
+    }
+
+    function spawnFloatingText(x, y, text) {
+        const el = document.createElement("div");
+        el.className = "dopamine-pop";
+        el.innerText = text;
+        el.style.left = Math.min(Math.max(x, 20), window.innerWidth - 200) + "px";
+        el.style.top = Math.min(Math.max(y, 50), window.innerHeight - 100) + "px";
+        document.getElementById("dopamine-layer").appendChild(el);
+        setTimeout(() => el.remove(), 1200);
+    }
+
+    setInterval(() => {
+        stars += (sps + 2) / 10;
+        updateUI();
+    }, 100);
+
+    setInterval(() => {
+        spawnFloatingText(
+            Math.random() * (window.innerWidth - 200),
+            Math.random() * (window.innerHeight - 100),
+            dopamineWords[Math.floor(Math.random() * dopamineWords.length)]
+        );
+    }, 2200);
+
+    setInterval(() => {
+        const snow = document.createElement("div");
+        snow.className = "snowflake";
+        snow.innerText = ["❄️", "✨", "💎", "⭐", "🎄", "🎁"][Math.floor(Math.random() * 6)];
+        snow.style.left = Math.random() * 100 + "vw";
+        snow.style.animationDuration = (1.5 + Math.random() * 2.5) + "s";
+        document.body.appendChild(snow);
+        setTimeout(() => snow.remove(), 4000);
+    }, 150);
+
+    setInterval(() => {
+        const gift = document.createElement("div");
+        gift.className = "flying-gift";
+        gift.innerText = "🛸💰";
+        gift.style.top = (15 + Math.random() * 70) + "vh";
+        gift.onclick = (e) => {
+            stars += 300;
+            updateUI();
+            spawnFloatingText(e.clientX, e.clientY, "JACKPOT DÁREK +300 ⭐!!");
+            gift.remove();
+        };
+        document.body.appendChild(gift);
+        setTimeout(() => gift.remove(), 3500);
+    }, 6000);
+
+    initCandyWorkersBackground();
+    renderCollection();
+    updateUI();
+</script>
+</body>
+</html>
